@@ -233,6 +233,119 @@ function sortList(list) {
   return l;
 }
 
+/* ---------- orders ---------- */
+const PRIVATE_PAGES = ["checkout", "confirm", "orders"];
+let sessionChecked = false;
+let returnTo = null; // where to go after logging in
+
+const STEPS = ["Placed", "Processing", "Shipped", "Delivered"];
+const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const fullAddress = (o) => [o.address, o.city, o.postal].filter(Boolean).join(", ");
+
+function itemRow(item) {
+  return `<div class="mini"><img src="${esc(item.imageUrl)}" alt=""><div><strong>${esc(item.name)}</strong><span class="meta">Qty ${item.quantity} × ${money(item.priceCents / 100)}</span></div><span>${money((item.priceCents * item.quantity) / 100)}</span></div>`;
+}
+
+function orderCard(o) {
+  const at = { Processing: 1, Shipped: 2, Delivered: 3 }[o.status] ?? 0;
+  const count = o.items.reduce((a, i) => a + i.quantity, 0);
+  return `<article class="panel order">
+    <div class="order-head">
+      <div><span class="meta">Order number</span><strong>${o.number}</strong><span class="meta">Placed ${fmtDate(o.createdAt)}</span></div>
+      <div class="right"><span class="pill ${o.status.toLowerCase()}">${o.status}</span><strong class="ord-total">${money(o.totalCents / 100)}</strong></div>
+    </div>
+    <div class="order-body">
+      <div class="progress">${STEPS.map((s, i) => `<div class="${i <= at ? 'done' : ''}">${s}</div>`).join('')}</div>
+      <div>${o.items.map(itemRow).join('')}</div>
+      <p class="meta" style="margin:0">${count} ${count === 1 ? 'item' : 'items'} · Shipping to ${esc(fullAddress(o))}</p>
+    </div>
+  </article>`;
+}
+
+function confirmPage(o) {
+    const first = o.name.split(' ')[0];
+    return section(`
+      <div class="narrow">
+        <div class="confirm-head">
+          <div class="success-icon">${ic('check', 30)}</div>
+          <span class="eyebrow">Order confirmed</span>
+          <h1>Thank you, ${esc(first)}!</h1>
+          <p>Your order has been placed. We’ll keep you posted as it ships.</p>
+        </div>
+        <div class="panel">
+          <div class="details">
+            <div><span class="meta">Order number</span><strong>${o.number}</strong></div>
+            <div><span class="meta">Order date</span><strong>${fmtDate(o.createdAt)}</strong></div>
+            <div><span class="meta">Total amount</span><strong>${money(o.totalCents / 100)}</strong></div>
+          </div>
+          <div class="body-pad">
+            <h3>Shipping address</h3>
+            <p class="muted" style="margin:0">${esc(fullAddress(o))}</p>
+            <h3 style="margin-top:22px">Ordered products</h3>
+            ${o.items.map(itemRow).join('')}
+            <div style="margin-top:12px">
+              <div class="row"><span>Shipping fee</span><span>${o.shippingCents === 0 ? 'Free' : money(o.shippingCents / 100)}</span></div>
+              <div class="row total"><span>Total</span><span>${money(o.totalCents / 100)}</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="actions">
+          <a class="btn" href="#/shop">Continue Shopping</a>
+          <a class="btn outline" href="#/orders">View order history</a>
+        </div>
+      </div>`);
+}
+
+function ordersPage(orders) {
+  const head = `<div class="page-head"><div><span class="eyebrow">Account</span><h1 class="pg-title">Order history</h1></div><a class="btn outline sm" href="#/shop">Continue Shopping</a></div>`;
+  if (!orders.length) return section(head + emptyState("box", "No orders yet", "When you place an order, it will show up here with its status.", '<a class="btn" href="#/shop">Start shopping</a>'));
+  return section(head + orders.map(orderCard).join(""));
+}
+
+// Orders are fetched each time the page is opened.
+async function showOrders(name, id) {
+  const hash = location.hash;
+  let html;
+  try {
+    html = name === "confirm"
+      ? confirmPage((await api("/api/orders/" + encodeURIComponent(id))).order)
+      : ordersPage((await api("/api/orders")).orders);
+  } catch (problem) {
+    if (problem.status === 401) return cartProblem(problem);
+    html = section(emptyState("box", problem.status === 404 ? "Order not found" : "Orders could not be loaded",
+      "Check your order history, or try again.", '<a class="btn" href="#/shop">Continue Shopping</a>'));
+  }
+  // The visitor may have moved to another page while we were waiting.
+  if (location.hash === hash && currentUser) $("#app").innerHTML = html;
+}
+
+async function placeOrder(form) {
+  const button = form.querySelector('button[type="submit"]');
+  const error = form.querySelector(".form-error");
+  const value = (name) => form.elements[name].value.trim();
+  error.textContent = "";
+  button.disabled = true;
+  try {
+    const { orderId } = await inTurn(() => api("/api/orders", {
+      method: "POST",
+      body: {
+        fullName: value("fullname"), email: value("email"), phone: value("phone"),
+        address: value("address"), city: value("city"), postal: value("postal"),
+        expectedTotalCents: cart.totalCents,
+      },
+    }));
+    await inTurn(loadCart);
+    loadProducts(); // stock has changed
+    go("#/confirm/" + orderId);
+  } catch (problem) {
+    if (problem.status === 401) return cartProblem(problem);
+    const message = problem instanceof TypeError ? "Cannot reach the server. Check your order history before trying again." : problem.message;
+    if (problem.status === 409) { await inTurn(loadCart); toast(message); } else { error.textContent = message; }
+  } finally {
+    button.disabled = false;
+  }
+}
+
 /* ---------- pages ---------- */
 function comingSoon(title) {
   return `<section class="section"><div class="wrap"><div class="empty">
@@ -343,7 +456,7 @@ const VIEWS = {
         <div class="err form-error" role="alert"></div>
         <button class="btn block" type="submit">Log in</button>
       </form>
-      <p class="auth-foot">New to NovaMart? <a href="#/register">Create an account</a></p>
+      <p class="auth-foot">New to Cartiva? <a href="#/register">Create an account</a></p>
     </div></div></section>`,
 
   register: () => `<section class="section"><div class="wrap"><div class="auth">
@@ -405,15 +518,55 @@ const VIEWS = {
       </div>`);
   },
 
-  checkout: () => comingSoon("Checkout"),
-  orders: () => comingSoon("Order history"),
+  checkout() {
+    if (cartState !== "ready") return cartStatus();
+    if (!cart.items.length) {
+      return section(`<div class="page-head"><h1 class="pg-title">Checkout</h1></div>
+        ${emptyState('cart', 'Nothing to check out yet', 'Add a product to your cart first.', '<a class="btn" href="#/shop">Continue Shopping</a>')}`);
+    }
+    const u = currentUser || {};
+    const sub = cart.subtotalCents / 100, ship = cart.shippingCents / 100;
+    return section(`
+      <div class="page-head"><h1 class="pg-title">Checkout</h1><a class="text-link" href="#/cart">${ic('back', 16)} Back to cart</a></div>
+      <form id="checkout-form" class="checkout-grid" novalidate>
+        <div class="panel pad">
+          <h3>Customer information</h3>
+          <div class="form-grid">
+            ${field('fullname', 'Full name', 'text', 'e.g. Amina Yusuf', u.name || '', 'full')}
+            ${field('email', 'Email address', 'email', 'you@example.com', u.email || '')}
+            ${field('phone', 'Phone number', 'tel', '+251 911 000 000')}
+          </div>
+          <h3 class="sec-gap">Shipping address</h3>
+          <div class="form-grid">
+            ${field('address', 'Street address', 'text', 'House number and street', '', 'full')}
+            ${field('city', 'City', 'text', 'City')}
+            ${field('postal', 'Postal code (optional)', 'text', '')}
+          </div>
+        </div>
+        <aside class="panel summary">
+          <h3>Order summary</h3>
+          ${cart.items.map(i => `<div class="mini"><img src="${esc(i.imageUrl)}" alt=""><div><strong>${esc(i.name)}</strong><span class="meta">Qty ${i.quantity}</span></div><span>${money(i.lineCents / 100)}</span></div>`).join('')}
+          <div style="margin-top:16px">
+            <div class="row"><span>Subtotal</span><span>${money(sub)}</span></div>
+            <div class="row"><span>Shipping fee</span><span>${ship === 0 ? 'Free' : money(ship)}</span></div>
+            <div class="row total"><span>Final total</span><span>${money(cart.totalCents / 100)}</span></div>
+          </div>
+          <div class="err form-error" role="alert"></div>
+          <button class="btn block" type="submit">Place Order</button>
+          <p class="hint center">Demo store: no payment is taken.</p>
+        </aside>
+      </form>`);
+  },
+
+  confirm: () => section('<p class="center muted" role="status">Loading your order…</p>'),
+  orders: () => section('<p class="center muted" role="status">Loading your orders…</p>'),
   about() {
     return section(`
       <div class="about-grid">
         <div>
-          <span class="eyebrow">About NovaMart</span>
+          <span class="eyebrow">About Cartiva</span>
           <h1 style="margin-bottom:16px">Simple shopping, honestly made.</h1>
-          <p>NovaMart is a small online store for everyday tech, clothing and home pieces. We pick fewer products, check them properly and price them fairly.</p>
+          <p>Cartiva is a small online store for everyday tech, clothing and home pieces. We pick fewer products, check them properly and price them fairly.</p>
           <p>Every order ships with clear tracking, and returns are easy for thirty days.</p>
         </div>
         <img src="https://images.pexels.com/photos/4884116/pexels-photo-4884116.jpeg" alt="Laptop on a clean white desk">
@@ -430,7 +583,7 @@ const VIEWS = {
       <div class="page-head"><div><span class="eyebrow">Contact</span><h1 class="pg-title">We’re happy to help</h1></div></div>
       <div class="contact-grid">
         <div class="info-list">
-          <div><strong>Email</strong><span>hello@novamart.example</span></div>
+          <div><strong>Email</strong><span>hello@cartiva.example</span></div>
           <div><strong>Phone</strong><span>+251 11 000 0000</span></div>
           <div><strong>Opening hours</strong><span>Monday to Saturday, 8:00 to 18:00</span></div>
           <div><strong>Customer care</strong><span>Replies within one working day</span></div>
@@ -474,11 +627,14 @@ function render() {
   let name = Object.hasOwn(VIEWS, route.name) ? route.name : "home";
   // Someone already logged in does not need the login or register page.
   if (currentUser && (name === "login" || name === "register")) name = "home";
+  if (name === "login" || name === "register") { /* keep returnTo */ } else returnTo = null;
+  if (!currentUser && sessionChecked && PRIVATE_PAGES.includes(name)) { returnTo = location.hash; name = "login"; }
   $("#app").innerHTML = NEEDS_PRODUCTS.includes(name) && loadState !== "ready" ? productStatus() : VIEWS[name](route);
   document.querySelectorAll("nav.main a").forEach((a) => a.classList.toggle("active", a.dataset.nav === name));
   $("#nav").classList.remove("open");
   renderAuth();
   renderBadge();
+  if (currentUser && (name === "orders" || name === "confirm")) showOrders(name, route.arg);
 }
 
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
@@ -514,9 +670,10 @@ async function send(form, path, body, welcome) {
   try {
     const { user } = await api(path, { method: "POST", body });
     currentUser = user;
+    const next = returnTo || "#/home"; // read before the page is drawn again
     await inTurn(loadCart);
     toast(welcome(user));
-    go("#/home");
+    go(next);
   } catch (problem) {
     error.textContent = problem instanceof TypeError ? "Cannot reach the server. Is it running?" : problem.message;
   } finally {
@@ -526,6 +683,16 @@ async function send(form, path, body, welcome) {
 
 function onSubmit(form) {
   const value = (name) => form.elements[name].value;
+  if (form.id === "checkout-form") {
+    if (!validate(form, {
+      fullname: (v) => (v.trim().length < 2 ? "Please enter your full name" : ""),
+      email: emailOk,
+      phone: (v) => (/^\+?[\d\s()-]{7,}$/.test(v.trim()) ? "" : "Enter a valid phone number"),
+      address: (v) => (v.trim().length < 5 ? "Enter your street address" : ""),
+      city: (v) => (v.trim().length < 2 ? "Enter your city" : ""),
+    })) return;
+    placeOrder(form);
+  }
   if (form.id === "contact-form") {
     if (!validate(form, {
       fullname: (v) => (v.trim().length < 2 ? "Please enter your name" : ""),
@@ -629,6 +796,7 @@ render();
   } catch {
     currentUser = null;
   }
+  sessionChecked = true;
   await loadProducts();
   await loadCart();
 })();
