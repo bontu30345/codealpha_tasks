@@ -71,6 +71,124 @@ async function loadProducts() {
   render();
 }
 
+/* ---------- shopping cart ---------- */
+// Logged in: the cart lives in the database. Guest: the browser keeps only ids and quantities.
+const GUEST_KEY = "nm_guest_cart";
+let cart = { items: [], subtotalCents: 0, shippingCents: 0, totalCents: 0, freeShippingFromCents: 7500 };
+let cartState = "loading";
+let cartQueue = Promise.resolve();
+
+function guestItems() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(GUEST_KEY));
+    return Array.isArray(saved)
+      ? saved.filter((i) => typeof i?.id === "string" && Number.isInteger(i.quantity) && i.quantity > 0 && i.quantity <= 99)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveGuest(items) {
+  try {
+    localStorage.setItem(GUEST_KEY, JSON.stringify(items.map(({ id, quantity }) => ({ id, quantity }))));
+  } catch {
+    // Storage can be blocked. The cart then cannot be kept for guests.
+  }
+}
+
+// One cart change at a time, so fast clicks cannot overtake each other.
+function inTurn(task) {
+  const result = cartQueue.then(task);
+  cartQueue = result.catch(() => {});
+  return result;
+}
+
+async function fetchCart() {
+  if (currentUser) return api("/api/cart");
+  return api("/api/cart/quote", { method: "POST", body: { items: guestItems() } });
+}
+
+async function loadCart() {
+  try {
+    if (currentUser && guestItems().length) {
+      await api("/api/cart/merge", { method: "POST", body: { items: guestItems() } });
+      saveGuest([]);
+    }
+    cart = await fetchCart();
+    cartState = "ready";
+  } catch {
+    cartState = "error";
+  }
+  render();
+}
+
+const quantityOf = (id) => cart.items.find((i) => i.id === id)?.quantity ?? 0;
+
+// quantity 0 removes the product. Call only from inside inTurn().
+async function saveQuantity(id, quantity) {
+  if (currentUser) {
+    const path = "/api/cart/" + encodeURIComponent(id);
+    cart = quantity > 0 ? await api(path, { method: "PUT", body: { quantity } }) : await api(path, { method: "DELETE" });
+  } else {
+    const items = guestItems().filter((i) => i.id !== id);
+    if (quantity > 0) items.push({ id, quantity });
+    saveGuest(items);
+    cart = await fetchCart();
+  }
+  cartState = "ready";
+}
+
+async function cartProblem(problem) {
+  if (problem.status === 401) {
+    currentUser = null;
+    toast("Please log in again");
+    await loadCart();
+    return;
+  }
+  toast(problem instanceof TypeError ? "Cannot reach the server. Is it running?" : problem.message);
+}
+
+// Returns true when something was added.
+function addToCart(id, quantity) {
+  return inTurn(async () => {
+    const product = pid(id);
+    if (!product) return false;
+    if (product.stock === 0) { toast("Sorry, this one is sold out"); return false; }
+    if (cartState !== "ready") await loadCart();
+    if (cartState !== "ready") { toast("Your cart could not be loaded"); return false; }
+    const current = quantityOf(id);
+    const room = Math.min(product.stock, 99) - current;
+    if (room <= 0) { toast(`You already have ${current} in your cart, which is the most available`); return false; }
+    const add = Math.min(quantity, room);
+    await saveQuantity(id, current + add);
+    toast(add < quantity ? `Only ${room} more available, so we added those` : `Added ${product.name} to your cart`);
+    renderBadge();
+    return true;
+  }).catch(async (problem) => { await cartProblem(problem); return false; });
+}
+
+function changeQuantity(id, quantity, message) {
+  return inTurn(async () => {
+    await saveQuantity(id, quantity);
+    if (message) toast(message);
+    render();
+  }).catch(cartProblem);
+}
+
+function renderBadge() {
+  const count = cart.items.reduce((sum, i) => sum + i.quantity, 0);
+  const badge = $("#cart-count");
+  badge.textContent = count;
+  badge.style.display = count ? "" : "none";
+}
+
+function cartStatus() {
+  return cartState === "loading"
+    ? section('<p class="center muted" role="status">Loading your cart…</p>')
+    : section(emptyState("cart", "Your cart could not be loaded", "Check that the server and database are running.", '<button class="btn" data-act="retry-cart">Try again</button>'));
+}
+
 /* ---------- shared page pieces (from the Canva design) ---------- */
 function stars(r, n) {
   const s = [1,2,3,4,5].map(i => `<svg viewBox="0 0 24 24" class="${i <= Math.round(r) ? 'on' : ''}"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8 6.8 19.5l1-5.8-4.2-4.1 5.8-.8z"/></svg>`).join('');
@@ -242,7 +360,52 @@ const VIEWS = {
       <p class="auth-foot">Already have an account? <a href="#/login">Log in</a></p>
     </div></div></section>`,
 
-  cart: () => comingSoon("Your cart"),
+  cart() {
+    if (cartState !== "ready") return cartStatus();
+    const lines = cart.items.map((i) => ({
+      p: { id: i.id, name: i.name, cat: i.category, img: i.imageUrl, price: i.priceCents / 100, stock: Math.min(i.stock, 99) },
+      qty: i.quantity, total: i.lineCents / 100,
+    }));
+    if (!lines.length) {
+      return section(`
+        <div class="page-head"><h1 class="pg-title">Shopping cart</h1></div>
+        ${emptyState('cart', 'Your cart is empty', 'Looks like you haven’t added anything yet. Find something you’ll love.', '<a class="btn" href="#/shop">Continue Shopping</a>')}`);
+    }
+    const n = lines.reduce((a, l) => a + l.qty, 0);
+    const sub = cart.subtotalCents / 100, ship = cart.shippingCents / 100;
+    const toFree = (cart.freeShippingFromCents - cart.subtotalCents) / 100;
+    return section(`
+      <div class="page-head"><h1 class="pg-title">Shopping cart <span class="muted" style="font-size:18px;font-weight:500">(${n} ${n === 1 ? 'item' : 'items'})</span></h1></div>
+      <div class="cart-grid">
+        <div class="panel">${lines.map(l => `
+          <div class="cart-item">
+            <a href="#/product/${l.p.id}"><img src="${esc(l.p.img)}" alt="${esc(l.p.name)}"></a>
+            <div class="ci-info">
+              <a class="card-name" href="#/product/${l.p.id}">${esc(l.p.name)}</a>
+              <span class="meta">${l.p.cat} · ${money(l.p.price)} each</span>
+              <div class="ci-bottom">
+                ${stepper('cart', l.p.id, l.qty, l.p.stock)}
+                <div class="ci-right">
+                  <span class="line-total">${money(l.total)}</span>
+                  <button class="remove" data-act="remove" data-id="${l.p.id}">${ic('trash', 16)} Remove</button>
+                </div>
+              </div>
+            </div>
+          </div>`).join('')}
+        </div>
+        <aside class="panel summary">
+          <h3>Order summary</h3>
+          <div class="row"><span>Subtotal</span><span>${money(sub)}</span></div>
+          <div class="row"><span>Shipping</span><span>${ship === 0 ? 'Free' : money(ship)}</span></div>
+          ${ship > 0 ? `<p class="hint">Add ${money(toFree)} more for free shipping.</p>` : ''}
+          <div class="row total"><span>Total</span><span>${money(cart.totalCents / 100)}</span></div>
+          <a class="btn block" href="#/checkout">Proceed to Checkout</a>
+          <a class="btn outline block" href="#/shop">Continue Shopping</a>
+        </aside>
+      </div>`);
+  },
+
+  checkout: () => comingSoon("Checkout"),
   orders: () => comingSoon("Order history"),
   about() {
     return section(`
@@ -315,6 +478,7 @@ function render() {
   document.querySelectorAll("nav.main a").forEach((a) => a.classList.toggle("active", a.dataset.nav === name));
   $("#nav").classList.remove("open");
   renderAuth();
+  renderBadge();
 }
 
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
@@ -350,6 +514,7 @@ async function send(form, path, body, welcome) {
   try {
     const { user } = await api(path, { method: "POST", body });
     currentUser = user;
+    await inTurn(loadCart);
     toast(welcome(user));
     go("#/home");
   } catch (problem) {
@@ -394,8 +559,19 @@ document.addEventListener("click", async (event) => {
   const target = event.target.closest("[data-act]");
   if (!target) return;
   const action = target.dataset.act;
-  if (action === "add" || action === "add-qty" || action === "buy") {
-    toast("The shopping cart is built in the next step");
+  if (action === "add") {
+    await addToCart(target.dataset.id, 1);
+  } else if (action === "add-qty") {
+    await addToCart(target.dataset.id, pdpQty);
+  } else if (action === "buy") {
+    if (await addToCart(target.dataset.id, pdpQty) || quantityOf(target.dataset.id)) go("#/checkout");
+  } else if (action === "cart") {
+    const next = quantityOf(target.dataset.id) + Number(target.dataset.delta);
+    if (next >= 1) await changeQuantity(target.dataset.id, next);
+  } else if (action === "remove") {
+    await changeQuantity(target.dataset.id, 0, "Removed from your cart");
+  } else if (action === "retry-cart") {
+    await loadCart();
   } else if (action === "pdp") {
     const product = pid(target.dataset.id);
     pdpQty = Math.min(Math.max(1, pdpQty + Number(target.dataset.delta)), pmax(product));
@@ -415,6 +591,7 @@ document.addEventListener("click", async (event) => {
     try {
       await api("/api/auth/logout", { method: "POST" });
       currentUser = null;
+      await inTurn(loadCart);
       toast("You have logged out");
       go("#/home");
     } catch {
@@ -453,4 +630,5 @@ render();
     currentUser = null;
   }
   await loadProducts();
+  await loadCart();
 })();
