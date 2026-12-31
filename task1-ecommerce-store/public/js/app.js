@@ -373,7 +373,7 @@ const VIEWS = {
       <div class="grid">${featured.map(card).join('')}</div>`, 'gray')}
     <section class="trust"><div class="wrap trust-grid">
       <div class="trust-item"><span>${ic('truck', 20)}</span>Free delivery over $75</div>
-      <div class="trust-item"><span>${ic('return', 20)}</span>30-day easy returns</div>
+      <div class="trust-item"><span>${ic('return', 20)}</span>Order history in your account</div>
       <div class="trust-item"><span>${ic('shield', 20)}</span>Secure checkout</div>
     </div></section>`;
   },
@@ -435,7 +435,7 @@ const VIEWS = {
           </div>
           <ul class="perks">
             <li>${ic('truck', 18)} Free delivery on orders over $75</li>
-            <li>${ic('return', 18)} 30-day easy returns</li>
+            <li>${ic('return', 18)} Order history in your account</li>
             <li>${ic('shield', 18)} Secure checkout</li>
           </ul>
         </div>
@@ -566,15 +566,15 @@ const VIEWS = {
         <div>
           <span class="eyebrow">About Cartiva</span>
           <h1 style="margin-bottom:16px">Simple shopping, honestly made.</h1>
-          <p>Cartiva is a small online store for everyday tech, clothing and home pieces. We pick fewer products, check them properly and price them fairly.</p>
-          <p>Every order ships with clear tracking, and returns are easy for thirty days.</p>
+          <p>Cartiva is a small online store for everyday tech, clothing and home pieces,with a focus on a simple and clear shopping experience.</p>
+          <p>Cartiva is a student project, so no real payments or deliveries are made.</p>
         </div>
         <img src="https://images.pexels.com/photos/4884116/pexels-photo-4884116.jpeg" alt="Laptop on a clean white desk">
       </div>
       <div class="values">
         <div class="value"><h3>Curated, not crowded</h3><p>Every product is chosen for quality and usefulness, so you spend less time comparing.</p></div>
-        <div class="value"><h3>Fair, clear pricing</h3><p>The price you see is the price you pay. Shipping is free on orders over $75.</p></div>
-        <div class="value"><h3>Easy returns</h3><p>Changed your mind? Send items back within thirty days, no questions asked.</p></div>
+        <div class="value"><h3>Fair, clear pricing</h3><p>Your total is shown before you order. Shipping is free on orders over $75.</p></div>
+        <div class="value"><h3>Your orders, saved</h3><p>Log in any time to see your order history.</p></div>
       </div>`);
   },
 
