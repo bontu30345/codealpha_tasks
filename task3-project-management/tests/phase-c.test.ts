@@ -7,7 +7,7 @@ describe("Phase C hardening", () => {
   it("gates board metadata by membership", () => {
     const source = readFileSync(`${root}/src/app/projects/[projectId]/board/page.tsx`, "utf8");
     expect(source).toContain("members: { some: { userId } }");
-    expect(source).toContain('title: "Project | CodeAlpha"');
+    expect(source).toContain('title: "Project | TaskNest"');
   });
 
   it("requires archive confirmation and offers undo", () => {

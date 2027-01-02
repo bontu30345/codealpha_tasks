@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckSquare2, FolderKanban, Search, Users, X } from "lucide-react";
@@ -8,20 +7,13 @@ import { api } from "@/lib/client-api";
 import { defaultProjectWorkflowSentence } from "@/lib/project-defaults";
 import AppHeader from "./AppHeader";
 import { useToast } from "./Toast";
+import ProjectCard, { initials, type Project } from "./projects/ProjectCard";
 import { isDeleteConfirmed } from "@/lib/project-delete";
-
-type Member = { id: string; name: string; email: string; role: "OWNER" | "MEMBER" };
-type Project = { id: string; slug: string; name: string; description: string; createdAt: string; updatedAt: string; role: "OWNER" | "MEMBER"; members: Member[]; cardCount: number; assignedCount: number; progress: number };
-
-function initials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
-}
 
 export default function ProjectsDashboard({ user, projects: initialProjects, initialDrawerId, initialInvite, initialTab = "members", initialCreate = false }: { user: { id: string; name: string; email: string }; projects: Project[]; initialDrawerId?: string; initialInvite?: boolean; initialTab?: "members" | "settings"; initialCreate?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [projects, setProjects] = useState(initialProjects);
-  const [profileOpen, setProfileOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(initialCreate);
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
@@ -35,29 +27,25 @@ export default function ProjectsDashboard({ user, projects: initialProjects, ini
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"ALL" | "OWNER" | "MEMBER">("ALL");
   const [sort, setSort] = useState<"RECENT" | "NAME">("RECENT");
   const searchRef = useRef<HTMLInputElement>(null);
-  const profileRef = useRef<HTMLDivElement>(null);
   const memberEmailRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === "Escape" && deleteDialogOpen) { setDeleteDialogOpen(false); setDeleteTypedName(""); setDeleteError(""); return; }
-      if (event.key === "Escape") { setCreateOpen(false); setProfileOpen(false); setDrawerProject(null); }
+      if (event.key === "Escape") { setCreateOpen(false); setDrawerProject(null); }
       if (event.key === "/" && !["INPUT", "TEXTAREA"].includes((event.target as HTMLElement)?.tagName)) {
         event.preventDefault();
         searchRef.current?.focus();
       }
     };
-    const outside = (event: MouseEvent) => {
-      if (profileRef.current && !profileRef.current.contains(event.target as Node)) setProfileOpen(false);
-    };
     window.addEventListener("keydown", close);
-    document.addEventListener("mousedown", outside);
-    return () => { window.removeEventListener("keydown", close); document.removeEventListener("mousedown", outside); };
+    return () => { window.removeEventListener("keydown", close); };
   }, [deleteDialogOpen]);
 
   useEffect(() => {
@@ -103,12 +91,6 @@ export default function ProjectsDashboard({ user, projects: initialProjects, ini
     }
   }
 
-  async function signOut() {
-    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
-    router.push("/login");
-    router.refresh();
-  }
-
   async function addMember(event: FormEvent) {
     event.preventDefault();
     if (!drawerProject) return;
@@ -133,7 +115,6 @@ export default function ProjectsDashboard({ user, projects: initialProjects, ini
   async function removeMember(memberId: string) {
     if (!drawerProject) return;
     const leaving = memberId === user.id;
-    if (leaving && !window.confirm("Leave this project?")) return;
     setDrawerBusy(true); setDrawerError("");
     try {
       await api(`/api/projects/${drawerProject.id}/members?userId=${encodeURIComponent(memberId)}`, { method: "DELETE" });
@@ -191,112 +172,84 @@ export default function ProjectsDashboard({ user, projects: initialProjects, ini
   }
 
   return (
-    <main className="min-h-screen bg-[#06090e] text-slate-200">
+    <main className="min-h-screen bg-gradient-to-b from-[#0b101c] via-ink to-[#0b101c] text-slate-200">
       <AppHeader user={user} breadcrumb="Projects" />
 
-      <div className="mx-auto max-w-[1180px] px-5 pb-16 pt-14">
-        <p className="text-xs font-bold tracking-[0.22em] text-[#6ee7b7]">YOUR WORKSPACE</p>
-        <div className="mt-2 flex items-end justify-between gap-6">
+      <div className="mx-auto max-w-[1200px] px-5 pb-24 pt-12 sm:px-12">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
           <div>
-            <h1 className="text-5xl font-bold tracking-tight text-white">Projects</h1>
-            <p className="mt-3 text-sm text-slate-400">Welcome back, {firstName}. Choose where you want to make progress today.</p>
+            <p className="mb-3 font-head text-xs font-bold uppercase tracking-[0.12em] text-mint">Your workspace</p>
+            <h1 className="text-4xl font-extrabold text-white">Projects</h1>
+            <p className="mt-3 text-slate-400">Welcome back, {firstName}. Manage your projects and keep your team moving forward.</p>
           </div>
-          <button type="button" onClick={() => setCreateOpen(true)} className="mb-1 flex h-12 shrink-0 items-center gap-2 rounded-xl bg-[#6ee7b7] px-5 text-sm font-bold text-[#071019] hover:bg-[#8bf0c9]">
-            <span className="text-xl leading-none">+</span> New project
-          </button>
+          <button type="button" onClick={() => setCreateOpen(true)} className="min-h-12 rounded-xl bg-mint px-6 font-head font-bold text-ink hover:bg-[#8bf0c9]">+ New project</button>
         </div>
 
-        <section className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
           {[
             { icon: FolderKanban, title: "Projects", number: projects.length, caption: `${ownedCount} you own, ${projects.length - ownedCount} you joined` },
             { icon: Users, title: "Teammates", number: teammateIds.size, caption: "People you work with" },
             { icon: CheckSquare2, title: "Assigned to you", number: assignedOpenCount, caption: "Open cards across all projects" },
           ].map((stat) => (
-            <div key={stat.caption} className="flex min-h-28 items-center gap-4 rounded-xl border border-[#1d2430] bg-[#0b1017] px-5">
-              <stat.icon size={22} className="shrink-0 text-[#6ee7b7]" />
-              <div className="min-w-0"><p className="text-xs font-semibold text-slate-400">{stat.title}</p><p className="text-3xl font-bold text-white">{stat.number}</p><p className="truncate text-xs text-slate-400">{stat.caption}</p></div>
+            <div key={stat.title} className="flex items-center gap-4 rounded-2xl border border-[#242d44] bg-[#0d121a] p-5">
+              <stat.icon size={22} className="shrink-0 text-mint" aria-hidden="true" />
+              <div className="min-w-0"><p className="text-xs font-semibold text-slate-400">{stat.title}</p><p className="font-head text-3xl font-extrabold text-white">{stat.number}</p><p className="truncate text-xs text-slate-400">{stat.caption}</p></div>
             </div>
           ))}
         </section>
 
         {projects.length > 0 && (
-          <div className="mt-6 rounded-xl border border-[#1d2430] bg-[#0b1017] p-3">
+          <>
             <div className="flex flex-wrap items-center gap-3">
-              <div className="relative w-full max-w-[420px]">
-                <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                <input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search projects" placeholder="Search projects (/)" className="h-11 w-full rounded-lg border border-[#303849] bg-[#06090e] pl-10 pr-10 text-sm text-white placeholder:text-slate-500" />
-                {search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-slate-400"><X size={16} /></button>}
+              <div className="relative min-w-0 flex-[1_1_280px]">
+                <Search size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+                <input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search projects" placeholder="Search projects... (press /)" className="h-12 w-full rounded-xl border border-[#242d44] bg-[#0d121a] pl-11 pr-11 text-white placeholder:text-[#6b7892]" />
+                {search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-slate-400"><X size={16} /></button>}
               </div>
-              <div className="flex flex-wrap gap-2" aria-label="Filter projects">
-                {(["ALL", "OWNER", "MEMBER"] as const).map((filter) => <button key={filter} type="button" onClick={() => setRoleFilter(filter)} className={`h-9 rounded-full border px-3 text-xs ${roleFilter === filter ? "border-[#6ee7b7] bg-[#6ee7b7]/10 text-[#6ee7b7]" : "border-[#303849] text-slate-300"}`}>{filter === "ALL" ? "All" : filter === "OWNER" ? "Owner" : "Member"}</button>)}
+              <div role="group" aria-label="Filter projects" className="flex flex-wrap gap-2">
+                {(["ALL", "OWNER", "MEMBER"] as const).map((filter) => (
+                  <button key={filter} type="button" aria-pressed={roleFilter === filter} onClick={() => setRoleFilter(filter)} className={`min-h-11 rounded-full border px-5 text-sm font-semibold ${roleFilter === filter ? "border-mint bg-mint text-ink" : "border-[#242d44] bg-[#161d2e] text-slate-400 hover:text-white"}`}>{filter === "ALL" ? "All" : filter === "OWNER" ? "Owner" : "Member"}</button>
+                ))}
               </div>
-              <select value={sort} onChange={(event) => setSort(event.target.value as "RECENT" | "NAME")} aria-label="Sort projects" className="h-10 rounded-lg border border-[#303849] bg-[#06090e] px-3 text-xs text-slate-300">
-                <option value="RECENT">Recently updated</option><option value="NAME">Name</option>
+              <select value={sort} onChange={(event) => setSort(event.target.value as "RECENT" | "NAME")} aria-label="Sort projects" className="h-12 rounded-xl border border-[#242d44] bg-[#0d121a] px-4 text-sm text-white">
+                <option value="RECENT">Recently updated</option><option value="NAME">Name (A–Z)</option>
               </select>
-              <span className="ml-auto text-xs text-slate-400">{visibleProjects.length} result{visibleProjects.length === 1 ? "" : "s"}</span>
             </div>
-          </div>
+            <p className="my-5 text-sm text-slate-400">{visibleProjects.length} project{visibleProjects.length === 1 ? "" : "s"}</p>
+          </>
         )}
 
         {projects.length === 0 ? (
-          <section className="mt-8 flex min-h-64 flex-col items-center justify-center rounded-xl border border-[#1d2430] bg-[#0b1017] text-center">
+          <section className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-[#242d44] bg-[#161d2e] p-6 text-center">
             <p className="text-lg font-semibold text-white">No projects yet</p>
             <p className="mt-2 text-sm text-slate-400">Create your first project to start organizing work.</p>
-            <button type="button" onClick={() => setCreateOpen(true)} className="mt-5 rounded-xl bg-[#6ee7b7] px-5 py-3 text-sm font-bold text-[#071019]">Create your first project</button>
+            <button type="button" onClick={() => setCreateOpen(true)} className="mt-5 rounded-xl bg-mint px-5 py-3 font-head text-sm font-bold text-ink">Create your first project</button>
           </section>
         ) : visibleProjects.length === 0 ? (
-          <section className="mt-8 flex min-h-64 flex-col items-center justify-center rounded-xl border border-[#1d2430] bg-[#0b1017] text-center">
-            <Search size={28} className="text-slate-500" />
-            <p className="mt-3 text-lg font-semibold text-white">No projects match</p>
-            <p className="mt-2 text-sm text-slate-400">Try clearing search or changing filters.</p>
-            <button type="button" onClick={() => { setSearch(""); setRoleFilter("ALL"); }} className="mt-5 rounded-lg border border-[#303849] px-4 py-2 text-sm text-slate-200">Clear filters</button>
+          <section className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-[#242d44] bg-[#161d2e] p-6 text-center">
+            <p className="text-lg font-semibold text-white">No projects match your search</p>
+            <button type="button" onClick={() => { setSearch(""); setRoleFilter("ALL"); }} className="mt-5 rounded-xl border border-[#34405f] px-5 py-3 text-sm text-white hover:border-mint">Clear filters</button>
           </section>
         ) : (
-          <section className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {visibleProjects.map((project) => {
-              const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(project.createdAt));
-              return (
-                <div key={project.id} className="group relative rounded-xl border border-[#1d2430] bg-[#0b1017] transition hover:border-[#6ee7b7]/60">
-                  <Link href={`/projects/${project.slug}/board`} className="block p-6">
-                  <div className="flex items-center justify-between pr-8">
-                    <span className="rounded-full bg-[#123127] px-3 py-1 text-[11px] font-bold tracking-wide text-[#6ee7b7]">{project.role}</span>
-                  </div>
-                  <div className="mt-5 flex items-start justify-between gap-4"><h2 className="text-xl font-bold text-white">{project.name}</h2><span className="text-xl text-slate-400">↗</span></div>
-                  <p className="mt-4 min-h-10 text-sm leading-6 text-slate-400 line-clamp-2">{project.description || "No description yet"}</p>
-                  <div className="mt-6 border-t border-[#1d2430] pt-5">
-                    <div className="flex items-end justify-between">
-                      <div>
-                        <div className="flex">
-                          {project.members.slice(0, 4).map((member, index) => (
-                            <span key={member.id} className={`flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#0b1017] bg-[#202734] text-[10px] font-bold text-slate-200 ${index ? "-ml-2" : ""}`}>{initials(member.name)}</span>
-                          ))}
-                        </div>
-                        <p className="mt-2 text-xs text-slate-400">{project.cardCount} cards · {project.assignedCount} assigned to you</p>
-                      </div>
-                      <div className="text-right"><p className="text-xs text-slate-400">Updated</p><p className="mt-1 text-sm text-slate-300">{date}</p></div>
-                    </div>
-                    <div className="mt-4 h-1 overflow-hidden rounded-full bg-[#202735]"><div className="h-full rounded-full bg-[#6ee7b7]" style={{ width: `${Math.round(project.progress * 100)}%` }} /></div>
-                  </div>
-                  </Link>
-                  {project.role === "OWNER" && <button type="button" aria-label={`Open settings for ${project.name}`} onClick={() => { setDrawerProject(project); setDrawerTab("members"); setDrawerError(""); }} className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center text-slate-400 hover:text-[#6ee7b7]">•••</button>}
-                </div>
-              );
-            })}
+          <section className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {visibleProjects.map((project) => (
+              <ProjectCard key={project.id} project={project} onOpenWorkspace={() => { setDrawerProject(project); setDrawerTab("members"); setDrawerError(""); setConfirmLeave(false); }} />
+            ))}
           </section>
         )}
       </div>
 
       {createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-5" onMouseDown={(event) => event.target === event.currentTarget && setCreateOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="create-title" className="relative w-full max-w-lg rounded-xl border border-[#1d2430] bg-[#0d121a] p-6 shadow-2xl">
+          <div role="dialog" aria-modal="true" aria-labelledby="create-title" className="relative w-full max-w-lg rounded-xl border border-[#242d44] bg-[#0d121a] p-6 shadow-2xl">
             <button type="button" onClick={() => setCreateOpen(false)} aria-label="Close" className="absolute right-5 top-5 text-slate-400 hover:text-white">✕</button>
             <h2 id="create-title" className="text-xl font-bold text-white">Create a project</h2>
             <p className="mt-2 text-sm text-slate-400">Give your team a clear home for the work. You can invite members next.</p>
             <form onSubmit={createProject} className="mt-5">
               <label htmlFor="project-name" className="text-sm text-slate-300">Project name</label>
-              <input id="project-name" autoFocus value={projectName} onChange={(event) => { setProjectName(event.target.value); setError(""); }} maxLength={100} placeholder="e.g. Product launch" className="mt-2 h-12 w-full rounded-xl border border-[#202735] bg-[#06090e] px-4 text-sm text-slate-100 outline-none focus:border-[#6ee7b7] focus:ring-1 focus:ring-[#6ee7b7]" />
+              <input id="project-name" autoFocus value={projectName} onChange={(event) => { setProjectName(event.target.value); setError(""); }} maxLength={100} placeholder="e.g. Product launch" className="mt-2 h-12 w-full rounded-xl border border-[#242d44] bg-[#0d121a] px-4 text-sm text-slate-100 outline-none focus:border-[#6ee7b7] focus:ring-1 focus:ring-[#6ee7b7]" />
               <label htmlFor="project-description" className="mt-5 block text-sm text-slate-300">Description <span className="text-slate-400">(optional)</span></label>
-              <textarea id="project-description" value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} rows={4} maxLength={2000} placeholder="What is this team setting out to achieve?" className="mt-2 w-full resize-none rounded-xl border border-[#202735] bg-[#06090e] px-4 py-3 text-sm text-slate-100 outline-none focus:border-[#6ee7b7] focus:ring-1 focus:ring-[#6ee7b7]" />
+              <textarea id="project-description" value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} rows={4} maxLength={2000} placeholder="What is this team setting out to achieve?" className="mt-2 w-full resize-none rounded-xl border border-[#242d44] bg-[#0d121a] px-4 py-3 text-sm text-slate-100 outline-none focus:border-[#6ee7b7] focus:ring-1 focus:ring-[#6ee7b7]" />
               <p className="mt-5 text-xs font-bold tracking-[0.18em] text-slate-400">STARTER WORKFLOW</p>
               <p className="mt-3 text-sm leading-6 text-slate-400">{defaultProjectWorkflowSentence()}</p>
               <div className="h-6 pt-2 text-sm text-rose-300" role="alert">{error}</div>
@@ -311,18 +264,18 @@ export default function ProjectsDashboard({ user, projects: initialProjects, ini
 
       {drawerProject && (
         <div className="fixed inset-0 z-40 bg-black/60" onMouseDown={(event) => event.target === event.currentTarget && setDrawerProject(null)}>
-          <aside className="ml-auto h-full w-full max-w-md overflow-y-auto border-l border-[#1d2430] bg-[#0b1017] p-6 shadow-2xl">
+          <aside className="ml-auto h-full w-full max-w-md overflow-y-auto border-l border-[#242d44] bg-[#161d2e] p-6 shadow-2xl">
             <div className="flex items-center justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#123127] text-[#6ee7b7]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-mint/10 text-[#6ee7b7]">
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="9" cy="8" r="3" /><circle cx="17" cy="9" r="2" /><path d="M3 19c0-4 3-6 6-6s6 2 6 6M15 14c3 0 5 2 5 5" /></svg>
               </div>
               <button type="button" onClick={() => setDrawerProject(null)} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#6ee7b7]/60 text-slate-300">✕</button>
             </div>
             <h2 className="mt-6 text-2xl font-bold text-white">Project workspace</h2>
             <p className="mt-2 text-sm text-slate-400">{drawerProject.role === "OWNER" ? `Manage ${drawerProject.name} and the people working with you.` : `People working on ${drawerProject.name}`}</p>
-            <div className={`mt-6 grid ${drawerProject.role === "OWNER" ? "grid-cols-2" : "grid-cols-1"} rounded-xl bg-[#111827] p-1`}>
-              <button type="button" onClick={() => setDrawerTab("members")} className={`rounded-lg py-2 text-sm ${drawerTab === "members" ? "bg-[#06090e] text-white" : "text-slate-400"}`}>Members {drawerProject.members.length}</button>
-              {drawerProject.role === "OWNER" && <button type="button" onClick={() => setDrawerTab("settings")} className={`rounded-lg py-2 text-sm ${drawerTab === "settings" ? "bg-[#06090e] text-white" : "text-slate-400"}`}>Settings</button>}
+            <div className="mt-6 flex gap-7 border-b border-[#242d44]">
+              <button type="button" onClick={() => setDrawerTab("members")} className={`-mb-px min-h-11 border-b-2 font-semibold ${drawerTab === "members" ? "border-mint text-mint" : "border-transparent text-slate-400 hover:text-white"}`}>Members {drawerProject.members.length}</button>
+              {drawerProject.role === "OWNER" && <button type="button" onClick={() => setDrawerTab("settings")} className={`-mb-px min-h-11 border-b-2 font-semibold ${drawerTab === "settings" ? "border-mint text-mint" : "border-transparent text-slate-400 hover:text-white"}`}>Settings</button>}
             </div>
             {drawerTab === "members" ? (
               <div className="mt-6">
@@ -330,35 +283,42 @@ export default function ProjectsDashboard({ user, projects: initialProjects, ini
                   <form onSubmit={addMember}>
                     <label htmlFor="member-email" className="text-sm text-slate-300">Add by email</label>
                     <div className="mt-2 flex gap-2">
-                      <input ref={memberEmailRef} id="member-email" type="email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} placeholder="teammate@example.com" className="h-11 min-w-0 flex-1 rounded-lg border border-[#202735] bg-[#0d121a] px-3 text-sm text-slate-100 outline-none focus:border-[#6ee7b7]" />
+                      <input ref={memberEmailRef} id="member-email" type="email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} placeholder="teammate@example.com" className="h-11 min-w-0 flex-1 rounded-lg border border-[#242d44] bg-[#0d121a] px-3 text-sm text-slate-100 outline-none focus:border-[#6ee7b7]" />
                       <button type="submit" disabled={drawerBusy} aria-label="Add member" className="h-11 w-11 rounded-lg bg-[#6ee7b7] text-xl text-[#071019] disabled:opacity-60">+</button>
                     </div>
                   </form>
                 )}
-                {drawerProject.role === "OWNER" && process.env.NODE_ENV !== "production" && <p className="mt-3 text-xs leading-5 text-slate-400">For the local demo, try the other registered account: alice@demo.dev or bob@demo.dev.</p>}
                 <div className="mt-6 space-y-2">
                   {drawerProject.members.map((member) => (
-                      <div key={member.id} className="flex items-center rounded-lg border border-[#1d2430] p-3">
-                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#202734] text-xs font-bold text-slate-200">{initials(member.name)}</span>
+                      <div key={member.id} className="flex items-center rounded-lg border border-[#242d44] p-3">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2a3553] text-xs font-bold text-slate-200">{initials(member.name)}</span>
                         <div className="ml-3 min-w-0"><p className="text-sm font-semibold text-white">{member.name}{member.id === user.id && <span className="ml-2 text-xs text-slate-400">You</span>}</p><p className="truncate text-xs text-slate-400">{member.email}</p></div>
-                        <span className="ml-auto rounded-full bg-[#123127] px-2 py-1 text-[10px] font-bold text-[#6ee7b7]">{member.role}</span>
+                        <span className="ml-auto rounded-full bg-mint/10 px-2 py-1 text-[10px] font-bold text-[#6ee7b7]">{member.role}</span>
                         {drawerProject.role === "OWNER" && member.role !== "OWNER" && member.id !== user.id && <button type="button" onClick={() => removeMember(member.id)} className="ml-2 text-slate-400 hover:text-red-400" aria-label={`Remove ${member.name}`}>×</button>}
                       </div>
                   ))}
                 </div>
-                {drawerProject.role === "MEMBER" && <button type="button" onClick={() => void removeMember(user.id)} disabled={drawerBusy} className="mt-5 text-sm text-rose-300 hover:text-rose-200">Leave project</button>}
+                {drawerProject.role === "MEMBER" && (confirmLeave ? (
+                  <div className="mt-5 rounded-xl border border-red-400/35 p-4">
+                    <p className="text-sm text-white">Leave this project? The owner would need to add you again.</p>
+                    <div className="mt-3 flex gap-3">
+                      <button type="button" onClick={() => void removeMember(user.id)} disabled={drawerBusy} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">Yes, leave</button>
+                      <button type="button" onClick={() => setConfirmLeave(false)} className="px-4 py-2 text-sm text-slate-300">Cancel</button>
+                    </div>
+                  </div>
+                ) : <button type="button" onClick={() => setConfirmLeave(true)} className="mt-5 text-sm text-rose-300 hover:text-rose-200">Leave project</button>)}
                 <div className="mt-3 min-h-5 text-sm text-rose-300" role="alert">{drawerError}</div>
               </div>
             ) : (
               drawerProject.role === "OWNER" ? (
                 <form onSubmit={updateProject} className="mt-6">
                   <label className="text-sm text-slate-300" htmlFor="drawer-name">Project name</label>
-                  <input id="drawer-name" name="name" defaultValue={drawerProject.name} className="mt-2 h-11 w-full rounded-lg border border-[#202735] bg-[#0d121a] px-3 text-sm text-white" />
+                  <input id="drawer-name" name="name" defaultValue={drawerProject.name} className="mt-2 h-11 w-full rounded-lg border border-[#242d44] bg-[#0d121a] px-3 text-sm text-white" />
                   <label className="mt-5 block text-sm text-slate-300" htmlFor="drawer-description">Description</label>
-                  <textarea id="drawer-description" name="description" defaultValue={drawerProject.description} rows={4} className="mt-2 w-full rounded-lg border border-[#202735] bg-[#0d121a] p-3 text-sm text-white" />
+                  <textarea id="drawer-description" name="description" defaultValue={drawerProject.description} rows={4} className="mt-2 w-full rounded-lg border border-[#242d44] bg-[#0d121a] p-3 text-sm text-white" />
                   <button disabled={drawerBusy} className="mt-4 rounded-lg bg-[#6ee7b7] px-4 py-2 text-sm font-bold text-[#071019] disabled:cursor-not-allowed disabled:opacity-60">{drawerBusy ? "Saving..." : "Save changes"}</button>
                   <div className="mt-3 text-sm text-rose-300" role="alert">{drawerError}</div>
-                  <div className="mt-8 border-t border-[#2a1d20] pt-5">
+                  <div className="mt-8 rounded-2xl border border-red-400/35 p-6">
                     <h3 className="text-sm font-bold text-red-400">Danger zone</h3>
                     <p className="mt-2 text-sm text-slate-400">Permanently remove this project and all of its work.</p>
                     <button type="button" onClick={() => { setDeleteTypedName(""); setDeleteError(""); setDeleteDialogOpen(true); }} className="mt-4 rounded-lg border border-red-500/60 px-4 py-2 text-sm font-semibold text-red-400 hover:bg-red-500/10">Delete project</button>
@@ -375,7 +335,7 @@ export default function ProjectsDashboard({ user, projects: initialProjects, ini
             <h2 id="delete-project-title" className="text-xl font-bold text-white">Delete project permanently?</h2>
             <p className="mt-3 text-sm leading-6 text-slate-300">This permanently removes all cards, comments, and every member's access to <strong className="text-white">{drawerProject.name}</strong>. This cannot be undone.</p>
             <label htmlFor="delete-project-name" className="mt-5 block text-sm text-slate-300">Type <strong className="text-white">{drawerProject.name}</strong> to confirm</label>
-            <input id="delete-project-name" autoFocus value={deleteTypedName} onChange={(event) => setDeleteTypedName(event.target.value)} disabled={deleteBusy} className="mt-2 h-11 w-full rounded-lg border border-[#202735] bg-[#06090e] px-3 text-sm text-white outline-none focus:border-red-400" />
+            <input id="delete-project-name" autoFocus value={deleteTypedName} onChange={(event) => setDeleteTypedName(event.target.value)} disabled={deleteBusy} className="mt-2 h-11 w-full rounded-lg border border-[#242d44] bg-[#0d121a] px-3 text-sm text-white outline-none focus:border-red-400" />
             <div className="mt-3 min-h-5 text-sm text-rose-300" role="alert">{deleteError}</div>
             <div className="mt-5 flex justify-end gap-3">
               <button type="button" disabled={deleteBusy} onClick={() => { setDeleteDialogOpen(false); setDeleteTypedName(""); setDeleteError(""); }} className="px-4 py-2 text-sm text-slate-300 disabled:opacity-60">Cancel</button>

@@ -41,20 +41,26 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
   const projectIds = projects.map((project) => project.id);
   const tasks = projectIds.length
-    ? await prisma.taskCard.findMany({ where: { column: { projectId: { in: projectIds } } }, select: { id: true, columnId: true, assigneeId: true, completedAt: true } })
+    ? await prisma.taskCard.findMany({ where: { column: { projectId: { in: projectIds } } }, select: { id: true, title: true, columnId: true, position: true, assigneeId: true, completedAt: true } })
     : [];
-  const columnProject = new Map(projects.flatMap((project) => project.columns.map((column) => [column.id, project.id] as const)));
-  const projectCardCounts = new Map(projectIds.map((id) => [id, { total: 0, assigned: 0, done: 0 }]));
-  for (const task of tasks) {
-    const projectId = columnProject.get(task.columnId);
-    if (!projectId) continue;
-    const project = projects.find((item) => item.id === projectId)!;
-    const column = project.columns.find((item) => item.id === task.columnId);
-    const counts = projectCardCounts.get(projectId)!;
-    counts.total++;
-    if (task.assigneeId === userId && !isDone(task, column ? { id: column.id, position: column.position, archivedAt: null } : undefined, project.columns.map((item) => ({ id: item.id, position: item.position, archivedAt: null })))) counts.assigned++;
-    if (isDone(task, column ? { id: column.id, position: column.position, archivedAt: null } : undefined, project.columns.map((item) => ({ id: item.id, position: item.position, archivedAt: null })))) counts.done++;
-  }
+  // Work out each project's card counts and the next card to work on.
+  const summaries = new Map(projects.map((project) => {
+    const columns = [...project.columns].sort((a, b) => a.position - b.position);
+    const order = new Map(columns.map((column, index) => [column.id, index]));
+    const cards = tasks
+      .filter((task) => order.has(task.columnId))
+      .sort((a, b) => order.get(a.columnId)! - order.get(b.columnId)! || a.position - b.position);
+    const open = cards.filter((task) => !isDone(task, columns[order.get(task.columnId)!], columns));
+    // Prefer a card that is already started (not in the first column).
+    const next = open.find((task) => order.get(task.columnId)! > 0) ?? open[0];
+
+    return [project.id, {
+      cardCount: cards.length,
+      doneCount: cards.length - open.length,
+      assignedCount: open.filter((task) => task.assigneeId === userId).length,
+      nextTask: next?.title ?? null,
+    }] as const;
+  }));
 
   return (
     <ProjectsDashboard
@@ -68,11 +74,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         updatedAt: project.updatedAt.toISOString(),
         role: project.members.find((member) => member.userId === userId)?.role ?? "MEMBER",
         members: project.members.map((member) => ({ id: member.user.id, name: member.user.name, email: member.user.email, role: member.role })),
-        cardCount: projectCardCounts.get(project.id)?.total ?? 0,
-        assignedCount: projectCardCounts.get(project.id)?.assigned ?? 0,
-        progress: (projectCardCounts.get(project.id)?.total ?? 0) > 0
-          ? (projectCardCounts.get(project.id)?.done ?? 0) / (projectCardCounts.get(project.id)?.total ?? 1)
-          : 0,
+        ...summaries.get(project.id)!,
       }))}
       initialDrawerId={drawer}
       initialInvite={invite === "1"}
