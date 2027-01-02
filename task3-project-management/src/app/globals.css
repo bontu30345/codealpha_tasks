@@ -37,3 +37,8 @@ input[type="date"],
 input[type="datetime-local"] {
   color-scheme: dark;
 }
+/* Keep inputs dark when the browser fills them in automatically. */
+input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #0d121a inset;
+  -webkit-text-fill-color: #f3f6fa;
+}
