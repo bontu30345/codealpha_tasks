@@ -33,13 +33,13 @@ export default async function BoardPage({ params, searchParams }: { params: Prom
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true } });
   if (!user) redirect("/login");
   return (
-    <main className="flex min-h-dvh flex-col bg-[#06090e]">
+    <main className="flex min-h-dvh flex-col bg-gradient-to-b from-[#0b101c] via-ink to-[#0b101c]">
       <AppHeader user={user} breadcrumb={board.name} projectId={projectId} />
-      <div className="flex min-h-0 flex-1 flex-col px-3 py-4 sm:px-5">
-        <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1280px] flex-1 flex-col px-4 py-8 sm:px-12">
+        <div className="mb-4 flex flex-wrap items-center gap-4">
           <div className="mr-auto min-w-0">
-            <Link href="/projects" className="text-sm text-slate-400 hover:text-slate-200">Projects</Link>
-            <h1 className="truncate text-2xl font-bold text-white sm:text-3xl">{board.name}</h1>
+            
+            <h1 className="truncate text-3xl font-extrabold text-white sm:text-4xl">{board.name}</h1>
           </div>
           <Link href={`/projects?drawer=${projectId}`} aria-label="Open project members" className="flex min-h-11 items-center">
             <span className="flex -space-x-2">
@@ -51,7 +51,7 @@ export default async function BoardPage({ params, searchParams }: { params: Prom
               {(board.members?.length ?? 0) > 5 && <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#06090e] bg-[#27304a] text-xs text-slate-200">+{(board.members?.length ?? 0) - 5}</span>}
             </span>
           </Link>
-          <Link href={`/projects?drawer=${projectId}&invite=1`} className="min-h-11 rounded-lg bg-[#6ee7b7] px-4 py-2.5 text-sm font-bold text-[#071019]">Invite</Link>
+          <Link href={`/projects?drawer=${projectId}&invite=1`} className="flex min-h-12 items-center rounded-xl bg-mint px-6 font-head font-bold text-ink hover:bg-[#8bf0c9]">Invite</Link>
         </div>
         <KanbanBoard initial={board} userId={userId} initialOpenId={card ?? task} />
       </div>

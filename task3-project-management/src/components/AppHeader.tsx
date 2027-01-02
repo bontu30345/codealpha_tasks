@@ -125,7 +125,7 @@ export default function AppHeader({ user, breadcrumb = "Projects", projectId }: 
 
   return (
     <header className="h-[64px] border-b border-[#1d2430] bg-[#06090e]">
-      <div ref={rootRef} className="mx-auto flex h-full max-w-[1180px] items-center gap-3 px-5">
+      <div ref={rootRef} className="mx-auto flex h-full max-w-[1280px] items-center gap-3 px-4 sm:px-12">
         <Link href="/projects" className="flex items-center gap-3" aria-label="TaskNest, go to projects">
           <Logo hideNameOnMobile />
         </Link>

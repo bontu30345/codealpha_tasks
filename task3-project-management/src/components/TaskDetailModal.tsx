@@ -132,20 +132,25 @@ export default function TaskDetailModal({ task, columns, members = [], userId, m
   }
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Card details" className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-t-xl border border-[#2a3550] bg-[#161d2e] sm:rounded-xl">
-        <div className="flex items-center justify-between border-b border-[#2a3550] px-5 py-3">
-          <h2 className="text-sm font-semibold text-slate-200">Card details</h2>
+      <div role="dialog" aria-modal="true" aria-label="Card details" className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-[#242d44] bg-[#161d2e] sm:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-[#242d44] px-5 py-3">
+          <h2 className="text-xl font-extrabold text-white">Card details</h2>
           <button type="button" onClick={onClose} aria-label="Close card" className="flex h-11 w-11 items-center justify-center text-slate-400 hover:text-white"><X size={20} /></button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
-        <form id="task-save" onSubmit={save} className="space-y-3">
-          <input ref={titleRef} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} aria-label="Title" className={`${inputCls} text-base font-medium`} />
-          <textarea value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={5000} rows={4} placeholder="Add a description" aria-label="Description" className={inputCls} />
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-8">
+        <form id="task-save" onSubmit={save} className="space-y-4">
+          <label className="block text-sm font-semibold text-white">Title
+          <input ref={titleRef} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} aria-label="Title" className={`${inputCls} mt-2 font-normal`} />
+          </label>
+          <label className="block text-sm font-semibold text-white">Description
+          <textarea value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={5000} rows={4} placeholder="Add a description" aria-label="Description" className={`${inputCls} mt-2 font-normal`} />
+          </label>
           {task.createdAt && <p className="text-xs text-slate-400" title={new Date(task.createdAt).toLocaleString()}>Created {relativeTime(task.createdAt)}</p>}
-          <div className="flex gap-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="flex-1 text-sm text-slate-300">Due date<input ref={dueDateRef} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={`${inputCls} mt-1`} /></label>
-            <label className="flex items-center gap-2 pt-6 text-sm text-slate-300"><input type="checkbox" checked={completed} onChange={(e) => setCompleted(e.target.checked)} />Done</label>
+            <label className="flex min-h-12 items-center gap-3 self-end text-white"><input type="checkbox" checked={completed} onChange={(e) => setCompleted(e.target.checked)} className="h-5 w-5 accent-[#6ee7b7]" />Mark as done</label>
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm text-slate-300" htmlFor="assignee">Assignee
             <select ref={assigneeRef} id="assignee" value={assigneeId} onChange={(e) => void changeAssignee(e.target.value)} className={`${inputCls} mt-1`}>
               <option value="">Unassigned</option>
@@ -155,26 +160,30 @@ export default function TaskDetailModal({ task, columns, members = [], userId, m
           <label className="block text-sm text-slate-300" htmlFor="col">Column
             <select ref={columnRef} id="col" value={columnId} onChange={(e) => void changeColumn(e.target.value)} className={`${inputCls} mt-1 text-slate-300`}>{columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           </label>
+          </div>
         </form>
-        <h3 className="mb-2 mt-6 text-sm font-medium text-slate-200">Comments</h3>
+        <h3 className="mb-3 mt-8 text-lg font-bold text-white">Comments</h3>
         <form onSubmit={addComment} className="mb-4 flex gap-2">
           <input value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} placeholder="Write a comment" aria-label="Comment" className={inputCls} />
           <button disabled={busy || !body.trim()} className={`${btnCls} shrink-0`}>Post</button>
         </form>
         {loading ? <p className="text-sm text-slate-500">Loading comments…</p> : comments.length === 0 ? <p className="text-sm text-slate-500">No comments yet. Start the conversation above.</p> : (
-          <ul className="space-y-3">
+          <ul>
             {comments.map((c) => (
-              <li key={c.id} className="rounded-md bg-[#1c2540] p-3">
-                <p className="text-xs text-slate-400">{c.author.name} · <time title={new Date(c.createdAt).toLocaleString()}>{relativeTime(c.createdAt)}</time></p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-100">{c.body}</p>
-                {(c.author.id === userId || myRole === "OWNER") && <button type="button" onClick={() => void deleteComment(c.id)} className="mt-2 text-xs text-rose-300">Delete comment</button>}
+              <li key={c.id} className="flex gap-3 border-t border-[#242d44] py-4">
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2a3553] font-head text-xs font-extrabold text-white">{c.author.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("")}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-slate-400"><b className="text-white">{c.author.name}</b> · <time title={new Date(c.createdAt).toLocaleString()}>{relativeTime(c.createdAt)}</time></p>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-slate-100">{c.body}</p>
+                  {(c.author.id === userId || myRole === "OWNER") && <button type="button" onClick={() => void deleteComment(c.id)} className="mt-2 text-xs text-rose-300">Delete comment</button>}
+                </div>
               </li>
             ))}
           </ul>
         )}
         {cursor && <button onClick={more} className={`${ghostCls} mt-3`}>Load older comments</button>}
         </div>
-        <footer className="flex shrink-0 items-center gap-2 border-t border-[#2a3550] bg-[#161d2e] px-5 py-3">
+        <footer className="flex shrink-0 items-center gap-2 flex-wrap border-t border-[#242d44] bg-[#161d2e] px-5 py-4 sm:px-8">
           {confirmDelete ? (
             <div className="mr-auto flex items-center gap-2">
               <span className="text-xs text-rose-300">Delete this card and comments?</span>

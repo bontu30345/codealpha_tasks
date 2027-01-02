@@ -175,7 +175,7 @@ export default function ProjectsDashboard({ user, projects: initialProjects, ini
     <main className="min-h-screen bg-gradient-to-b from-[#0b101c] via-ink to-[#0b101c] text-slate-200">
       <AppHeader user={user} breadcrumb="Projects" />
 
-      <div className="mx-auto max-w-[1200px] px-5 pb-24 pt-12 sm:px-12">
+      <div className="mx-auto max-w-[1280px] px-4 pb-24 pt-12 sm:px-12">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
           <div>
             <p className="mb-3 font-head text-xs font-bold uppercase tracking-[0.12em] text-mint">Your workspace</p>

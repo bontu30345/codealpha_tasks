@@ -1,3 +1,3 @@
-export const inputCls = "w-full rounded-md border border-[#2a3550] bg-[#0b101c] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-300 focus:outline-none focus:ring-1 focus:ring-teal-300";
-export const btnCls = "rounded-md bg-[#6ee7b7] px-3 py-2 text-sm font-medium text-[#08121a] hover:bg-[#8bf0c9] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6ee7b7]";
-export const ghostCls = "rounded-md border border-[#2a3550] px-3 py-2 text-sm text-slate-300 hover:bg-[#1c2540] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-200";
+export const inputCls = "w-full rounded-xl border border-[#242d44] bg-[#0d121a] px-4 py-3 text-base text-slate-100 placeholder:text-[#6b7892] focus:border-mint focus:outline-none focus:ring-1 focus:ring-mint";
+export const btnCls = "min-h-11 rounded-xl bg-mint px-4 py-2 font-head text-sm font-bold text-ink hover:bg-[#8bf0c9] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint";
+export const ghostCls = "min-h-11 rounded-xl border border-[#34405f] px-4 py-2 text-sm text-slate-200 hover:border-mint disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint";

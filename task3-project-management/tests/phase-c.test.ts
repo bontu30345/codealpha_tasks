@@ -13,7 +13,7 @@ describe("Phase C hardening", () => {
   it("requires archive confirmation and offers undo", () => {
     const column = readFileSync(`${root}/src/components/BoardColumn.tsx`, "utf8");
     const board = readFileSync(`${root}/src/components/KanbanBoard.tsx`, "utf8");
-    expect(column).toContain("window.confirm");
+    expect(column).toContain("setConfirmArchive(true)");
     expect(board).toContain('actionLabel: "Undo"');
     expect(board).toContain("JSON.stringify({ archived: false })");
   });

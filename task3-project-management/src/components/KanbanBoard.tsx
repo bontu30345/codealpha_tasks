@@ -7,6 +7,7 @@ import type { Board, Comment, Task } from "@/types/board";
 import BoardColumn from "./BoardColumn";
 import TaskDetailModal from "./TaskDetailModal";
 import { useToast } from "./Toast";
+import { isDone } from "@/lib/task-state";
 
 type Moved = { id: string; columnId: string; position: number; version: number };
 const mapTasks = (b: Board, fn: (t: Task) => Task): Board => ({ ...b, columns: b.columns.map((c) => ({ ...c, tasks: c.tasks.map(fn) })) });
@@ -125,7 +126,6 @@ export default function KanbanBoard({ initial, userId, initialOpenId }: { initia
   }
 
   async function deleteTask(taskId: string) {
-    if (!window.confirm("Delete this card and its comments?")) return;
     try {
       await api(`/api/tasks/${taskId}`, { method: "DELETE" });
       setBoard((b) => ({ ...b, columns: b.columns.map((column) => ({ ...column, tasks: column.tasks.filter((task) => task.id !== taskId) })) }));
@@ -151,14 +151,19 @@ export default function KanbanBoard({ initial, userId, initialOpenId }: { initia
   }
 
   const openTask = openId ? board.columns.flatMap((c) => c.tasks).find((t) => t.id === openId) : undefined;
+  const allCards = board.columns.flatMap((column) => column.tasks.map((task) => ({ task, column })));
+  const columnOrder = board.columns.map((column) => ({ id: column.id, position: column.position, archivedAt: null }));
+  const doneCount = allCards.filter(({ task, column }) => isDone(task, { id: column.id, position: column.position, archivedAt: null }, columnOrder)).length;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p className="mb-3 text-xs text-slate-400" aria-live="polite">
+      <p className="mb-4 flex items-center gap-2 text-sm text-slate-400" aria-live="polite">
+        <i aria-hidden="true" className={`h-2 w-2 rounded-full ${status === "live" ? "bg-mint" : "bg-slate-500"}`} />
         {status === "live" ? "Live updates on" : status === "connecting" ? "Connecting..." : "Live updates off (re-syncs every 30s)"}
+        <span className="ml-auto">{doneCount} of {allCards.length} done</span>
       </p>
       <div className="flex min-h-0 flex-1 items-start snap-x snap-mandatory gap-4 overflow-x-auto pb-4">
         {board.columns.map((c) => (
-          <div key={c.id} className="w-[85vw] shrink-0 snap-start sm:w-[300px]">
+          <div key={c.id} className="w-[85vw] shrink-0 snap-start sm:w-[300px] lg:w-auto lg:min-w-[250px] lg:flex-1">
           <BoardColumn column={c} columns={board.columns} slug={initial.slug} onOpen={setOpenId} onOpenFocus={openTaskFocus} onRenameTask={renameTask} onMoveTask={(id, colId) => move(id, colId, null)} onDeleteTask={deleteTask} onDuplicateTask={duplicateTask} openTaskId={openId} onDragStart={(id) => (dragId.current = id)} onDragEnd={() => { dragId.current = null; }} onCreate={create} onRename={renameColumn} onArchive={archiveColumn}
             onDropTask={(colId, onTask) => { const id = dragId.current; dragId.current = null; if (id && id !== onTask) void move(id, colId, onTask); }} />
           </div>
@@ -178,8 +183,8 @@ export default function KanbanBoard({ initial, userId, initialOpenId }: { initia
 function AddList({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  if (!open) return <button onClick={() => setOpen(true)} className="h-12 w-[85vw] shrink-0 snap-start rounded-xl bg-[#1b2337] px-4 text-left text-sm text-slate-300 sm:w-[300px]">+ Add another list</button>;
-  return <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void onAdd(name.trim()).then(() => { setName(""); setOpen(false); }); }} className="w-[85vw] shrink-0 rounded-xl bg-[#1b2337] p-3 sm:w-[300px]">
+  if (!open) return <button onClick={() => setOpen(true)} className="h-12 w-[85vw] shrink-0 snap-start rounded-2xl border border-dashed border-[#34405f] px-4 text-sm font-semibold text-slate-300 hover:border-mint sm:w-[300px] lg:w-[170px]">+ Add another list</button>;
+  return <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void onAdd(name.trim()).then(() => { setName(""); setOpen(false); }); }} className="w-[85vw] shrink-0 rounded-xl bg-[#0d121a] p-3 sm:w-[300px]">
     <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }} className="h-11 w-full rounded-md bg-[#0d121a] px-3 text-base text-white" placeholder="List name" />
     <div className="mt-2 flex gap-2"><button className="rounded-md bg-[#6ee7b7] px-3 py-2 text-sm font-bold text-[#071019]">Add list</button><button type="button" onClick={() => setOpen(false)} className="text-sm text-slate-400">Cancel</button></div>
   </form>;
