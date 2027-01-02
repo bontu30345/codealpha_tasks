@@ -80,6 +80,13 @@ export default function AppHeader({ user, breadcrumb = "Projects", projectId }: 
     };
   }, [user.id, socket]);
 
+  // The notifications page says when items were read, so the red number stays correct.
+  useEffect(() => {
+    const refresh = () => void refreshNotifications();
+    window.addEventListener("notifications:changed", refresh);
+    return () => window.removeEventListener("notifications:changed", refresh);
+  }, [user.id]);
+
   useEffect(() => {
     if (notificationEvent > 0) void refreshNotifications();
   }, [notificationEvent]);
@@ -140,6 +147,7 @@ export default function AppHeader({ user, breadcrumb = "Projects", projectId }: 
               <div className="fixed inset-0 z-40 bg-black/60 sm:hidden" onClick={() => setNotificationsOpen(false)} />
               <div className="fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto rounded-t-2xl border border-[#2a3550] bg-[#0d121a] p-2 shadow-2xl sm:absolute sm:inset-auto sm:right-0 sm:mt-2 sm:w-[22rem] sm:rounded-xl">
                 <div className="flex items-center justify-between px-2 py-2"><strong className="text-sm text-white">Notifications</strong><button onClick={() => void markAllRead()} className="min-h-11 text-xs text-[#6ee7b7]">Mark all read</button></div>
+                <Link href="/notifications" onClick={() => setNotificationsOpen(false)} className="block min-h-11 border-b border-[#242d44] px-3 py-3 text-sm font-semibold text-mint">See all notifications →</Link>
                 <div className="max-h-[70dvh] overflow-y-auto sm:max-h-80">
                   {notifications.length === 0 ? <p className="p-3 text-sm text-slate-400">No notifications.</p> : notifications.map((item) => (
                     <button key={item.id} type="button" onClick={() => void openNotification(item)} className={`relative block w-full rounded-md px-3 py-3 text-left text-sm hover:bg-[#171d28] ${item.readAt ? "text-slate-500" : "text-slate-200"}`}>

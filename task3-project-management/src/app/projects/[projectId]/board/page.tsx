@@ -25,7 +25,8 @@ export default async function BoardPage({ params, searchParams }: { params: Prom
   if (!userId) redirect("/login");
   const project = await prisma.project.findFirst({ where: { OR: [{ id: routeProject }, { slug: routeProject }] }, select: { id: true, slug: true } });
   if (!project) notFound();
-  if (routeProject !== project.slug) redirect(`/projects/${project.slug}/board`);
+  const openCard = card ?? task;
+  if (routeProject !== project.slug) redirect(`/projects/${project.slug}/board${openCard ? `?card=${encodeURIComponent(openCard)}` : ""}`);
   const projectId = project.id;
   if (!idParam.safeParse(projectId).success) notFound();
   const board = await loadBoard(projectId, userId);
