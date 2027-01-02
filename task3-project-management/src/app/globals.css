@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    color-scheme: dark; /* dark scrollbars */
+    scroll-behavior: smooth;
+  }
+
   h1, h2, h3 {
     font-family: var(--font-head), var(--font-body), Arial, sans-serif;
     letter-spacing: -0.025em;
